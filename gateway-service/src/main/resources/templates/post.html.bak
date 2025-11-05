@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>블로그 게시판</title>
+    <style>
+        body { font-family: Arial; margin: 40px; }
+        input, textarea, select { width: 100%; margin-bottom: 10px; padding: 8px; box-sizing: border-box; } /* select 스타일 추가 */
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { border: 1px solid #ddd; padding: 8px; }
+        th { background: #f5f5f5; }
+        button { padding: 5px 10px; margin: 2px; }
+        h1 { color: #444; }
+        a { text-decoration: none; color: #007bff; }
+        a:hover { text-decoration: underline; }
+    </style>
+</head>
+<body>
+<h1>📝 블로그 게시판</h1>
+
+<div>
+    <h3>게시글 작성</h3>
+    <input type="hidden" id="postId">
+
+    <select id="categoryId">
+        <option value="">카테고리 선택</option>
+    </select>
+
+    <input type="text" id="title" placeholder="제목">
+    <input type="text" id="author" placeholder="작성자">
+    <textarea id="content" rows="5" placeholder="내용"></textarea>
+    <button onclick="savePost()">저장</button>
+    <button onclick="clearForm()">취소</button>
+</div>
+
+<table>
+    <thead>
+    <tr>
+        <th>ID</th><th>제목</th><th>작성자</th><th>작성일</th><th>관리</th>
+    </tr>
+    </thead>
+    <tbody id="postList"></tbody>
+</table>
+
+<script>
+    // 🟢 카테고리 목록 로드 및 드롭다운 채우기
+    async function loadCategories() {
+        const res = await fetch('/api/categorys');
+        const categories = await res.json();
+        const select = document.getElementById('categoryId');
+
+        // 기존 옵션 초기화 (기본 문구 유지)
+        select.innerHTML = '<option value="">카테고리 선택</option>';
+
+        categories.forEach(cat => {
+            const option = document.createElement('option');
+            option.value = cat.id;
+            option.textContent = cat.name || `Category ${cat.id}`; // Category 모델에 'name' 필드가 있다고 가정
+            select.appendChild(option);
+        });
+    }
+
+    // 게시글 목록 로드
+    async function loadPosts() {
+        const res = await fetch('/api/posts');
+        const posts = await res.json();
+        const tbody = document.getElementById('postList');
+        tbody.innerHTML = posts.map(p => `
+        <tr>
+            <td>${p.id}</td>
+            <td><a href="/posts/${p.id}">${p.title}</a></td>  <td>${p.author}</td>
+            <td>${p.createdAt ? p.createdAt.replace('T', ' ') : ''}</td>
+            <td>
+                <button onclick="editPost(${p.id})">수정</button>
+                <button onclick="deletePost(${p.id})">삭제</button>
+            </td>
+        </tr>
+    `).join('');
+    }
+
+    // 게시글 저장 (신규/수정)
+    async function savePost() {
+        const id = document.getElementById('postId').value;
+        const categoryId = document.getElementById('categoryId').value; // 🟢 카테고리 ID 가져오기
+        const title = document.getElementById('title').value;
+        const author = document.getElementById('author').value;
+        const content = document.getElementById('content').value;
+
+        // 🟢 카테고리 선택 여부 검증 추가
+        if (!categoryId || !title.trim() || !author.trim() || !content.trim()) {
+            alert('모든 항목을 입력해주세요! (카테고리 포함)');
+            return;
+        }
+
+        // 🟢 서버로 보낼 객체에 categoryId 포함
+        const post = {
+            title,
+            author,
+            content,
+            categoryId
+        };
+
+        const res = await fetch(id ? `/api/posts/${id}` : '/api/posts', {
+            method: id ? 'PUT' : 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(post)
+        });
+
+        if (res.ok) {
+            alert('저장 완료!');
+            clearForm();
+            loadPosts();
+        } else {
+            alert('저장 실패');
+        }
+    }
+
+    // 게시글 수정 버튼 클릭 시 기존 데이터 채우기
+    async function editPost(id) {
+        const res = await fetch(`/api/posts/${id}`);
+        const post = await res.json();
+        document.getElementById('postId').value = post.id;
+        document.getElementById('categoryId').value = post.categoryId; // 🟢 선택된 카테고리 설정
+        document.getElementById('title').value = post.title;
+        document.getElementById('author').value = post.author;
+        document.getElementById('content').value = post.content;
+        window.scrollTo(0, 0);
+    }
+
+    // 게시글 삭제
+    async function deletePost(id) {
+        if (!confirm('삭제하시겠습니까?')) return;
+        await fetch(`/api/posts/${id}`, { method: 'DELETE' });
+        loadPosts();
+    }
+
+    // 폼 초기화
+    function clearForm() {
+        document.getElementById('postId').value = '';
+        document.getElementById('categoryId').value = ''; // 🟢 카테고리 선택 초기화
+        document.getElementById('title').value = '';
+        document.getElementById('author').value = '';
+        document.getElementById('content').value = '';
+    }
+
+    // 초기 로드
+    loadPosts();
+    loadCategories(); // 🟢 카테고리 목록을 게시글 목록과 함께 로드
+</script>
+</body>
+</html>
